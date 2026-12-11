@@ -1,0 +1,20 @@
+@import "tailwindcss";
+
+/* Palette sampled from the academy logo */
+@theme {
+  --font-sans: "Plus Jakarta Sans Variable", system-ui, sans-serif;
+  --color-navy: #14245c;
+  --color-orange: #f7941d;
+  --color-sun: #fdc60b;
+  --color-red: #d93a2b;
+  --color-blue: #1f5aa6;
+  --color-plum: #6f2c91;
+  --color-cream: #fbf6ee;
+}
+
+body { @apply bg-cream text-navy font-sans antialiased; }
+.card { @apply rounded-3xl bg-white p-5 shadow-sm; }
+.field { @apply w-full rounded-2xl border border-navy/25 bg-white px-4 py-3 focus:border-blue focus:outline-2 focus:outline-blue; }
+.btn { @apply rounded-full bg-navy px-6 py-3 font-bold text-white hover:bg-blue disabled:opacity-50; }
+.chip { @apply rounded-full bg-navy/5 px-4 py-2 text-sm font-semibold; }
+.chip-on { @apply bg-navy text-white; }

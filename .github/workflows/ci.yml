@@ -1,0 +1,37 @@
+name: Tests
+on: [push, pull_request]
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env: { POSTGRES_PASSWORD: ci, POSTGRES_USER: academy, POSTGRES_DB: academy }
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready" --health-interval 5s --health-retries 10
+    env: { DJANGO_SECRET_KEY: ci-only, DJANGO_DEBUG: "true", POSTGRES_PASSWORD: ci }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13" }
+      - run: pip install -r backend/requirements-dev.txt && cd backend && pytest -q
+  portal:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: cd admin_portal && npm ci && npm test && npm run build
+  mobile:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with: { channel: stable }
+      - name: Shared package
+        run: cd mobile/packages/sea_core && flutter pub get && flutter analyze && flutter test
+      - name: The three apps compile
+        run: |
+          cd mobile
+          bash tools/setup_apps.sh
+          for app in admin staff student; do (cd ${app}_app && flutter analyze && flutter build apk --debug --dart-define=API_URL=http://10.0.2.2:8000); done

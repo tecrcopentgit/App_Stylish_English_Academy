@@ -1,0 +1,52 @@
+# Builds store-ready files for the Admin, Staff and Student apps. Run by hand from the Actions tab.
+# Needs the secrets listed in documentation/GUIDE.md. One signing key can be used for all three apps.
+name: Mobile release build
+on: workflow_dispatch
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        app: [admin, staff, student]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: subosito/flutter-action@v2
+        with: { channel: stable }
+      - name: Create platform folders, names and icons
+        run: bash mobile/tools/setup_apps.sh
+      - name: Signing
+        run: |
+          cd mobile/${{ matrix.app }}_app
+          echo "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 -d > android/app/upload.jks
+          cat > android/key.properties <<EOF
+          storePassword=${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          keyPassword=${{ secrets.ANDROID_KEY_PASSWORD }}
+          keyAlias=${{ secrets.ANDROID_KEY_ALIAS }}
+          storeFile=upload.jks
+          EOF
+          python3 - <<'PY'
+          p="android/app/build.gradle.kts"; s=open(p).read()
+          s=s.replace("android {","import java.util.Properties\nval keyProps = Properties().apply { load(rootProject.file(\"key.properties\").inputStream()) }\nandroid {",1)
+          s=s.replace("buildTypes {","signingConfigs { create(\"release\") { keyAlias = keyProps[\"keyAlias\"] as String; keyPassword = keyProps[\"keyPassword\"] as String; storeFile = file(keyProps[\"storeFile\"] as String); storePassword = keyProps[\"storePassword\"] as String } }\n    buildTypes {",1)
+          s=s.replace("signingConfig = signingConfigs.getByName(\"debug\")","signingConfig = signingConfigs.getByName(\"release\")")
+          open(p,"w").write(s)
+          PY
+      - run: cd mobile/${{ matrix.app }}_app && flutter build appbundle --release --build-number ${{ github.run_number }} --dart-define=API_URL=${{ vars.API_URL }}
+      - uses: actions/upload-artifact@v4
+        with: { name: "${{ matrix.app }}-android-aab", path: "mobile/${{ matrix.app }}_app/build/app/outputs/bundle/release/app-release.aab" }
+  ios:
+    runs-on: macos-latest
+    strategy:
+      matrix:
+        app: [admin, staff, student]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with: { channel: stable }
+      - run: bash mobile/tools/setup_apps.sh
+      - name: Build unsigned app (signing is finished in Xcode or with fastlane, see GUIDE.md)
+        run: cd mobile/${{ matrix.app }}_app && flutter build ios --release --no-codesign --build-number ${{ github.run_number }} --dart-define=API_URL=${{ vars.API_URL }}
+      - uses: actions/upload-artifact@v4
+        with: { name: "${{ matrix.app }}-ios-runner", path: "mobile/${{ matrix.app }}_app/build/ios/iphoneos/Runner.app" }

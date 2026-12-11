@@ -1,0 +1,38 @@
+# Local development only (plain HTTP). See documentation/deployment.md for production.
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-academy}
+      POSTGRES_USER: ${POSTGRES_USER:-academy}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set in .env}
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      retries: 10
+  redis:
+    image: redis:7
+  backend:
+    build: { context: ., dockerfile: infrastructure/docker/backend.Dockerfile }
+    env_file: .env
+    environment:
+      POSTGRES_HOST: db
+      REDIS_URL: redis://redis:6379/0
+      DJANGO_SSL_REDIRECT: "${DJANGO_SSL_REDIRECT:-false}"
+      NUM_PROXIES: "1"
+      DJANGO_MEDIA_ROOT: /data/media
+    command: sh -c "python manage.py migrate && gunicorn config.wsgi --bind 0.0.0.0:8000 --workers 3"
+    volumes: [media:/data/media]
+    ports: ["127.0.0.1:8000:8000"]
+    depends_on:
+      db: { condition: service_healthy }
+      redis: { condition: service_started }
+  portal:
+    build: { context: ., dockerfile: infrastructure/docker/portal.Dockerfile }
+    volumes: [media:/usr/share/nginx/media:ro]
+    ports: ["127.0.0.1:5173:80"]
+    depends_on: [backend]
+volumes:
+  pgdata:
+  media:
